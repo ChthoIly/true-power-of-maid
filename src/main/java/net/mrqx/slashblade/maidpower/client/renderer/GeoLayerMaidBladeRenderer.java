@@ -28,46 +28,66 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.common.util.LazyOptional;
-import net.minecraftforge.registries.IForgeRegistry;
 import net.mrqx.slashblade.maidpower.TruePowerOfMaid;
+import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 
+import javax.annotation.Nullable;
 import java.io.IOException;
-import java.util.Objects;
+import java.util.Map;
 
 public class GeoLayerMaidBladeRenderer<T extends Mob, R extends IGeoEntityRenderer<T>> extends GeoLayerRenderer<T, R> {
     private static final ResourceLocation CREEPER_ARMOR = ResourceLocation.withDefaultNamespace("textures/entity/creeper/creeper_armor.png");
-    
-    private final LazyOptional<MmdPmdModelMc> bladeHolder = LazyOptional.of(() -> {
-        try {
-            return new MmdPmdModelMc(ResourceLocation.fromNamespaceAndPath("slashblade", "model/bladeholder.pmd"));
-        } catch (IOException | MmdException e) {
-            throw new RuntimeException(e);
-        }
-    });
-    
-    private final LazyOptional<MmdMotionPlayerGL2> motionPlayer = LazyOptional.of(() -> {
-        MmdMotionPlayerGL2 mmp = new MmdMotionPlayerGL2();
-        this.bladeHolder.ifPresent(pmd -> {
-            try {
-                mmp.setPmd(pmd);
-            } catch (MmdException e) {
-                TruePowerOfMaid.LOGGER.error("", e);
-            }
-        });
-        return mmp;
-    });
-    
+
+    @Nullable
+    private MmdPmdModelMc cachedBladeHolder;
+    @Nullable
+    private MmdMotionPlayerGL2 cachedMotionPlayer;
+    private boolean vmdApplied = false;
+
+    private final float[] boneMatrixBuf = new float[16];
+    private final Matrix3f normalMatrixTmp = new Matrix3f();
+
     public GeoLayerMaidBladeRenderer(R entityRendererIn) {
         super(entityRendererIn);
     }
-    
+
+    @Nullable
+    private MmdPmdModelMc getBladeHolder() {
+        if (cachedBladeHolder == null) {
+            try {
+                cachedBladeHolder = new MmdPmdModelMc(ResourceLocation.fromNamespaceAndPath("slashblade", "model/bladeholder.pmd"));
+            } catch (IOException | MmdException e) {
+                TruePowerOfMaid.LOGGER.warn("Failed to load bladeholder model:", e);
+            }
+        }
+        return cachedBladeHolder;
+    }
+
+    @Nullable
+    private MmdMotionPlayerGL2 getMotionPlayer() {
+        if (cachedMotionPlayer == null) {
+            MmdPmdModelMc pmd = getBladeHolder();
+            if (pmd == null) {
+                return null;
+            }
+            MmdMotionPlayerGL2 mmp = new MmdMotionPlayerGL2();
+            try {
+                mmp.setPmd(pmd);
+            } catch (MmdException e) {
+                TruePowerOfMaid.LOGGER.warn("Failed to bind bladeholder model to motion player:", e);
+                return null;
+            }
+            cachedMotionPlayer = mmp;
+        }
+        return cachedMotionPlayer;
+    }
+
     @Override
     public GeoLayerMaidBladeRenderer<T, R> copy(R renderer) {
         return new GeoLayerMaidBladeRenderer<>(renderer);
     }
-    
+
     @Override
     public void render(PoseStack poseStack, MultiBufferSource buffer, int light, T entity, float limbSwing,
                        float limbSwingAmount, float partialTicks, float ageInTicks, float netHeadYaw, float headPitch) {
@@ -75,48 +95,75 @@ public class GeoLayerMaidBladeRenderer<T extends Mob, R extends IGeoEntityRender
         if (stack.isEmpty()) {
             return;
         }
-        stack.getCapability(CapabilitySlashBlade.BLADESTATE).ifPresent(state -> motionPlayer.ifPresent(mmp ->
-            renderBlade(poseStack, buffer, light, entity, partialTicks, stack, state, mmp)));
+        ISlashBladeState state = stack.getCapability(CapabilitySlashBlade.BLADESTATE).orElse(null);
+        if (state == null) {
+            return;
+        }
+        MmdMotionPlayerGL2 mmp = getMotionPlayer();
+        if (mmp == null) {
+            return;
+        }
+        renderBlade(poseStack, buffer, light, entity, partialTicks, stack, state, mmp);
     }
-    
+
     private void renderBlade(PoseStack poseStack, MultiBufferSource buffer, int light, T entity, float partialTicks,
                              ItemStack stack, ISlashBladeState state, MmdMotionPlayerGL2 mmp) {
         float yOffset = 1.5F;
         double motionScale = 0.125F;
         double modelScaleBase = 0.0078125F;
-        
-        ComboState combo = getComboState(state);
-        double time = getComboTime(combo, entity, state, partialTicks);
-        
+
+        Map.Entry<Integer, ResourceLocation> comboStateTicks = state.peekCurrentComboStateTicks(entity);
+        ComboState combo = ComboStateRegistry.REGISTRY.get().getValue(comboStateTicks.getValue());
+        if (combo == null) {
+            combo = ComboStateRegistry.NONE.get();
+        }
+
+        float renderElapsedTicks = entity.level().isClientSide
+            ? Math.max(0.0F, comboStateTicks.getKey() - 1 + partialTicks)
+            : comboStateTicks.getKey() + partialTicks;
+
+        double time = TimeValueHelper.getMSecFromTicks(renderElapsedTicks);
+
         if (combo == ComboStateRegistry.NONE.get()) {
-            combo = getComboRootState(state);
+            ComboState rootCombo = ComboStateRegistry.REGISTRY.get().getValue(state.getComboRoot());
+            combo = rootCombo != null ? rootCombo : ComboStateRegistry.STANDBY.get();
         }
-        
-        MmdVmdMotionMc motion = BladeMotionManager.getInstance().getMotion(Objects.requireNonNull(combo).getMotionLoc());
-        double maxSeconds = 0.0F;
-        try {
-            mmp.setVmd(motion);
-            maxSeconds = TimeValueHelper.getMSecFromFrames(motion.getMaxFrame());
-        } catch (Exception e) {
-            TruePowerOfMaid.LOGGER.error("", e);
+
+        MmdVmdMotionMc motion = BladeMotionManager.getInstance().getMotion(combo.getMotionLoc());
+        if (motion == null && !vmdApplied) {
+            return;
         }
+
+        double maxSeconds = motion != null ? TimeValueHelper.getMSecFromFrames(motion.getMaxFrame()) : 0.0;
         double start = TimeValueHelper.getMSecFromFrames(combo.getStartFrame());
         double end = TimeValueHelper.getMSecFromFrames(combo.getEndFrame());
-        double span = Math.abs(end - start);
-        span = Math.min(maxSeconds, span);
-        if (combo.getLoop()) {
-            time %= span;
+        double speed = combo.getSpeed() <= 0.0f ? 1.0 : combo.getSpeed();
+        double span = Math.min(maxSeconds, Math.abs(end - start)) / speed;
+
+        if (span > 0.0) {
+            if (combo.getLoop()) {
+                time = time % span;
+            }
+            time = Math.min(span, time);
+        } else {
+            time = 0.0;
         }
-        time = Math.min(span, time);
-        time = start + time;
+
+        time = start + time * speed;
+
         try {
-            mmp.updateMotion((float) time);
+            if (motion != null) {
+                mmp.setVmd(motion);
+                vmdApplied = true;
+            }
+            mmp.updateMotionBones((float) time);
+            mmp.updateSkinningMatrices();
         } catch (MmdException e) {
-            TruePowerOfMaid.LOGGER.error("", e);
+            TruePowerOfMaid.LOGGER.warn("Failed to update maid blade motion:", e);
         }
-        
+
         try (MSAutoCloser ignored = MSAutoCloser.pushMatrix(poseStack)) {
-            setUserPose(poseStack, entity, partialTicks);
+            setUserPose(poseStack, entity, partialTicks, state);
             poseStack.translate(0.0F, yOffset, 0.0F);
             poseStack.scale((float) motionScale, (float) motionScale, (float) motionScale);
             poseStack.mulPose(Axis.ZP.rotationDegrees(180.0F));
@@ -126,44 +173,26 @@ public class GeoLayerMaidBladeRenderer<T extends Mob, R extends IGeoEntityRender
             renderSheathPart(poseStack, buffer, light, stack, obj, mmp, modelScaleBase, motionScale, state, textureLocation, entity, partialTicks);
         }
     }
-    
-    private ComboState getComboState(ISlashBladeState state) {
-        return ((IForgeRegistry<?>) ComboStateRegistry.REGISTRY.get()).getValue(state.getComboSeq()) != null
-            ? (ComboState) ((IForgeRegistry<?>) ComboStateRegistry.REGISTRY.get()).getValue(state.getComboSeq())
-            : ComboStateRegistry.NONE.get();
-    }
-    
-    private ComboState getComboRootState(ISlashBladeState state) {
-        return ((IForgeRegistry<?>) ComboStateRegistry.REGISTRY.get()).getValue(state.getComboRoot()) != null
-            ? (ComboState) ((IForgeRegistry<?>) ComboStateRegistry.REGISTRY.get()).getValue(state.getComboRoot())
-            : ComboStateRegistry.STANDBY.get();
-    }
-    
-    private double getComboTime(ComboState combo, T entity, ISlashBladeState state, float partialTicks) {
-        double time = TimeValueHelper.getMSecFromTicks((float) Math.max(0L, entity.level().getGameTime() - state.getLastActionTime()) + partialTicks);
-        while (combo != ComboStateRegistry.NONE.get() && (double) Objects.requireNonNull(combo).getTimeoutMS() < time) {
-            time -= combo.getTimeoutMS();
-            combo = ((IForgeRegistry<?>) ComboStateRegistry.REGISTRY.get()).getValue(combo.getNextOfTimeout(entity)) != null
-                ? (ComboState) ((IForgeRegistry<?>) ComboStateRegistry.REGISTRY.get()).getValue(combo.getNextOfTimeout(entity))
-                : ComboStateRegistry.NONE.get();
+
+    private void applyHardpoint(PoseStack poseStack, MmdMotionPlayerGL2 mmp, String boneName) {
+        int idx = mmp.getBoneIndexByName(boneName);
+        if (idx < 0) {
+            return;
         }
-        return time;
+        mmp._skinning_mat[idx].getValue(boneMatrixBuf);
+        Matrix4f mat = VectorHelper.matrix4fFromArray(boneMatrixBuf);
+        poseStack.scale(-1.0F, 1.0F, 1.0F);
+        PoseStack.Pose entry = poseStack.last();
+        entry.pose().mul(mat);
+        entry.normal().mul(normalMatrixTmp.set(mat).invert().transpose());
+        poseStack.scale(-1.0F, 1.0F, 1.0F);
     }
-    
+
     private void renderBladePart(PoseStack poseStack, MultiBufferSource buffer, int light, ItemStack stack, WavefrontObject obj,
                                  MmdMotionPlayerGL2 mmp, double modelScaleBase, double motionScale,
                                  ISlashBladeState state, ResourceLocation textureLocation) {
         try (MSAutoCloser ignored = MSAutoCloser.pushMatrix(poseStack)) {
-            int idx = mmp.getBoneIndexByName("hardpointA");
-            if (0 <= idx) {
-                float[] buf = new float[16];
-                mmp._skinning_mat[idx].getValue(buf);
-                Matrix4f mat = VectorHelper.matrix4fFromArray(buf);
-                poseStack.scale(-1.0F, 1.0F, 1.0F);
-                PoseStack.Pose entry = poseStack.last();
-                entry.pose().mul(mat);
-                poseStack.scale(-1.0F, 1.0F, 1.0F);
-            }
+            applyHardpoint(poseStack, mmp, "hardpointA");
             float modelScale = (float) (modelScaleBase * ((double) 1.0F / motionScale));
             poseStack.scale(modelScale, modelScale, modelScale);
             String part = state.isBroken() ? "blade_damaged" : "blade";
@@ -171,21 +200,12 @@ public class GeoLayerMaidBladeRenderer<T extends Mob, R extends IGeoEntityRender
             BladeRenderState.renderOverridedLuminous(stack, obj, part + "_luminous", textureLocation, poseStack, buffer, light);
         }
     }
-    
+
     private void renderSheathPart(PoseStack poseStack, MultiBufferSource buffer, int light, ItemStack stack, WavefrontObject obj,
                                   MmdMotionPlayerGL2 mmp, double modelScaleBase, double motionScale,
                                   ISlashBladeState state, ResourceLocation textureLocation, T entity, float partialTicks) {
         try (MSAutoCloser ignored = MSAutoCloser.pushMatrix(poseStack)) {
-            int idx = mmp.getBoneIndexByName("hardpointB");
-            if (0 <= idx) {
-                float[] buf = new float[16];
-                mmp._skinning_mat[idx].getValue(buf);
-                Matrix4f mat = VectorHelper.matrix4fFromArray(buf);
-                poseStack.scale(-1.0F, 1.0F, 1.0F);
-                PoseStack.Pose entry = poseStack.last();
-                entry.pose().mul(mat);
-                poseStack.scale(-1.0F, 1.0F, 1.0F);
-            }
+            applyHardpoint(poseStack, mmp, "hardpointB");
             float modelScale = (float) (modelScaleBase * ((double) 1.0F / motionScale));
             poseStack.scale(modelScale, modelScale, modelScale);
             BladeRenderState.renderOverrided(stack, obj, "sheath", textureLocation, poseStack, buffer, light);
@@ -196,12 +216,21 @@ public class GeoLayerMaidBladeRenderer<T extends Mob, R extends IGeoEntityRender
             }
         }
     }
-    
+
     public void setUserPose(PoseStack poseStack, T entity, float partialTicks) {
+        setUserPose(poseStack, entity, partialTicks, null);
+    }
+
+    public void setUserPose(PoseStack poseStack, T entity, float partialTicks, @Nullable ISlashBladeState state) {
         ILocationModel model = getLocationModel(entity);
         RenderUtils.prepMatrixForLocator(poseStack, model.leftHandBones());
         poseStack.translate(-0.35F, -0.8F, -0.5F);
         poseStack.mulPose(Axis.YP.rotationDegrees(15.0F));
-        UserPoseOverrider.invertRot(poseStack, entity, partialTicks);
+        float comboRot = state != null
+            ? UserPoseOverrider.getInterpolatedComboRotation(state, entity, partialTicks)
+            : UserPoseOverrider.getInterpolatedComboRotation(entity, partialTicks);
+        if (comboRot != 0.0F) {
+            poseStack.mulPose(Axis.YP.rotationDegrees(comboRot));
+        }
     }
 }
