@@ -18,6 +18,7 @@ import net.minecraft.world.entity.ai.memory.WalkTarget;
 import net.mrqx.sbr_core.utils.MrqxSlayerStyleArts;
 import net.mrqx.sbr_core.utils.SlashBladeAttackUtils;
 import net.mrqx.sbr_core.utils.SlashBladeMovementUtils;
+import net.mrqx.slashblade.maidpower.config.TruePowerOfMaidCommonConfig;
 import net.mrqx.slashblade.maidpower.event.MaidGuardHandler;
 import net.mrqx.slashblade.maidpower.item.SlashBladeMaidBauble;
 import net.mrqx.slashblade.maidpower.util.MaidSlashBladeMovementUtils;
@@ -62,6 +63,9 @@ public class MaidSlashBladeMove {
         Optional<NearestVisibleLivingEntities> visibleEntitiesOpt = instance.tryGet(visibleEntitiesAccessor);
         
         if (mob instanceof EntityMaid maid) {
+            if (TruePowerOfMaidCommonConfig.isShowcaseStyle()) {
+                return false;
+            }
             if (!SlashBladeAttackUtils.isHoldingSlashBlade(maid) || maid.isMaidInSittingPose()) {
                 return false;
             }

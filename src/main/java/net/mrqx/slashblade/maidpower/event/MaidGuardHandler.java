@@ -19,9 +19,12 @@ import net.minecraftforge.fml.common.Mod;
 import net.mrqx.sbr_core.utils.MrqxSlayerStyleArts;
 import net.mrqx.sbr_core.utils.SlashBladeAttackUtils;
 import net.mrqx.sbr_core.utils.SlashBladeMovementUtils;
+import net.mrqx.slashblade.maidpower.config.TruePowerOfMaidCommonConfig;
 import net.mrqx.slashblade.maidpower.entity.ISlashBladeMaid;
 import net.mrqx.slashblade.maidpower.entity.ai.MaidMirageBladeBehavior;
 import net.mrqx.slashblade.maidpower.entity.ai.MaidSlashBladeMove;
+import net.mrqx.slashblade.maidpower.entity.ai.combat.MaidBladeCombatContext;
+import net.mrqx.slashblade.maidpower.entity.ai.combat.MaidTrickArts;
 import net.mrqx.slashblade.maidpower.item.SlashBladeMaidBauble;
 import net.mrqx.slashblade.maidpower.util.MaidSlashBladeMovementUtils;
 
@@ -51,6 +54,24 @@ public class MaidGuardHandler {
         } else if (event.getSource().getEntity() instanceof OwnableEntity ownable) {
             attacker = ownable.getOwner();
         }
+        boolean isProjectile = event.getSource().is(DamageTypeTags.IS_PROJECTILE)
+            || event.getSource().getDirectEntity() instanceof Projectile;
+        if (!isProjectile
+            && attacker != null
+            && !isGuarding(maid)
+            && TruePowerOfMaidCommonConfig.isShowcaseStyle()
+            && maid instanceof ISlashBladeMaid slashBladeMaid) {
+            double meleeDodgeChance = TruePowerOfMaidCommonConfig.DODGE_MELEE_CHANCE.get();
+            if (meleeDodgeChance > 0.0) {
+                MaidBladeCombatContext context = slashBladeMaid.getCombatContext();
+                if (context.getDodgeTrickCooldown() <= 0
+                    && context.getCombatRandom(maid).nextDouble() < meleeDodgeChance
+                    && MaidTrickArts.tryDodge(maid, attacker.position(), context)) {
+                    event.setCanceled(true);
+                    return;
+                }
+            }
+        }
         if (attacker != null) {
             trickToTarget(maid, attacker);
         }
@@ -71,8 +92,6 @@ public class MaidGuardHandler {
                 data.putFloat(GUARD_DAMAGE, maid.getMaxHealth() * (hasTruePower ? 1 : 0.2F));
             }
         } else {
-            boolean isProjectile = event.getSource().is(DamageTypeTags.IS_PROJECTILE)
-                || event.getSource().getDirectEntity() instanceof Projectile;
             if (!isProjectile) {
                 int soulSpeedLevel = maid.getMainHandItem().getEnchantmentLevel(Enchantments.SOUL_SPEED);
                 int justAcceptancePeriod = 3 + soulSpeedLevel;
@@ -104,6 +123,10 @@ public class MaidGuardHandler {
             maid.refreshBrain(serverLevel);
         }
         maid.setTarget(target);
+        if (TruePowerOfMaidCommonConfig.isShowcaseStyle() && maid instanceof ISlashBladeMaid slashBladeMaid) {
+            MaidTrickArts.tryApproachTrick(maid, target, slashBladeMaid.getCombatContext());
+            return;
+        }
         CompoundTag data = maid.getPersistentData();
         boolean canTrick = MaidSlashBladeMovementUtils.canTrick(maid);
         boolean canAirTrick = canTrick && SlashBladeMaidBauble.MirageBlade.checkBauble(maid);

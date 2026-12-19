@@ -34,10 +34,12 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.mrqx.sbr_core.utils.SlashBladeAttackUtils;
 import net.mrqx.sbr_core.utils.SlashBladeMovementUtils;
+import net.mrqx.slashblade.maidpower.config.TruePowerOfMaidCommonConfig;
 import net.mrqx.slashblade.maidpower.entity.EntityUnlimitedBladeWorks;
 import net.mrqx.slashblade.maidpower.entity.ISlashBladeMaid;
 import net.mrqx.slashblade.maidpower.entity.ai.MaidMirageBladeBehavior;
 import net.mrqx.slashblade.maidpower.entity.ai.MaidSlashBladeMove;
+import net.mrqx.slashblade.maidpower.entity.ai.combat.MaidTrickArts;
 import net.mrqx.slashblade.maidpower.item.SlashBladeMaidBauble;
 import net.mrqx.slashblade.maidpower.task.TaskSlashBlade;
 import net.mrqx.slashblade.maidpower.util.MaidItemUtils;
@@ -99,7 +101,13 @@ public class MaidTickHandler {
         }
         
         if (canTrick && !canAirTrick) {
-            SlashBladeMovementUtils.trickDownCheck(maid);
+            if (TruePowerOfMaidCommonConfig.isShowcaseStyle() && maid instanceof ISlashBladeMaid slashBladeMaid) {
+                if (maid.fallDistance > 2.0F && MaidTrickArts.tryTrickDown(maid, slashBladeMaid.getCombatContext())) {
+                    maid.fallDistance = 0.0F;
+                }
+            } else {
+                SlashBladeMovementUtils.trickDownCheck(maid);
+            }
         }
         if (MaidGuardHandler.isGuarding(maid)) {
             if (data.getInt(MaidGuardHandler.GUARD_ESCAPE_COUNTER) <= 0) {

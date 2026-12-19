@@ -279,8 +279,12 @@ public class MaidBladeCombatBehavior extends Behavior<EntityMaid> {
             case SLASH_ART -> handleSlashArtStep(maid, state, target, abilities, context, step, currentId, gameTime, rng);
             case VOID_SLASH -> handleVoidSlashStep(maid, state, target, abilities, context, currentId, gameTime, rng);
             case ZANSHIN -> handleZanshinStep(maid, target, context, step, currentId, sinceStep, gameTime);
-            case TRICK_FLANK, TRICK_APPROACH, TRICK_DOWN, BACKSTEP, MIRAGE_ART -> {
-                // Extended in M2 (MaidTrickArts) and M3 (MaidMirageBladeBehavior)
+            case TRICK_FLANK -> handleTrickFlankStep(maid, target, context, currentId, gameTime, rng);
+            case TRICK_APPROACH -> handleTrickApproachStep(maid, target, context, currentId, gameTime);
+            case TRICK_DOWN -> handleTrickDownStep(maid, context, gameTime);
+            case BACKSTEP -> handleBackstepStep(maid, target, context, currentId, sinceStep, gameTime);
+            case MIRAGE_ART -> {
+                // Extended in M3 (MaidMirageBladeBehavior)
                 advanceStep(context, gameTime, 0);
             }
         }
@@ -492,10 +496,73 @@ public class MaidBladeCombatBehavior extends Behavior<EntityMaid> {
             return;
         }
         faceTarget(maid, target);
-        boolean allowCoreTrick = abilities.isPowerful() && !maid.isHomeModeEnable() && !abilities.riding() && !abilities.sitting();
-        SlashBladeAttackUtils.voidSlash(maid, state, target, allowCoreTrick);
+        if (abilities.isPowerful() && maid.distanceTo(target) > TargetSelector.getResolvedReach(maid)) {
+            MaidTrickArts.trySafeTrickNearTarget(maid, target, context, true);
+        }
+        SlashBladeAttackUtils.voidSlash(maid, state, target, false);
         data.putInt(SlashBladeAttackUtils.VOID_SLASH_COUNTER_KEY, 1000);
         advanceStep(context, gameTime, 4 + rng.nextInt(2));
+    }
+
+    private void handleTrickFlankStep(
+        EntityMaid maid,
+        LivingEntity target,
+        MaidBladeCombatContext context,
+        ResourceLocation currentId,
+        long gameTime,
+        Random rng
+    ) {
+        if (!BladeMoves.isLegalCancelPoint(maid, currentId)) {
+            return;
+        }
+        int side = rng.nextBoolean() ? 1 : -1;
+        MaidTrickArts.tryFlankBehind(maid, target, context, side);
+        advanceStep(context, gameTime, 3);
+    }
+
+    private void handleTrickApproachStep(
+        EntityMaid maid,
+        LivingEntity target,
+        MaidBladeCombatContext context,
+        ResourceLocation currentId,
+        long gameTime
+    ) {
+        if (!BladeMoves.isLegalCancelPoint(maid, currentId)) {
+            return;
+        }
+        MaidTrickArts.tryApproachTrick(maid, target, context);
+        advanceStep(context, gameTime, 4);
+    }
+
+    private void handleTrickDownStep(
+        EntityMaid maid,
+        MaidBladeCombatContext context,
+        long gameTime
+    ) {
+        if (!maid.onGround()) {
+            MaidTrickArts.tryTrickDown(maid, context);
+        }
+        advanceStep(context, gameTime, 3);
+    }
+
+    private void handleBackstepStep(
+        EntityMaid maid,
+        LivingEntity target,
+        MaidBladeCombatContext context,
+        ResourceLocation currentId,
+        long sinceStep,
+        long gameTime
+    ) {
+        if (sinceStep == 0) {
+            if (!BladeMoves.JUDGEMENT_CUT.equals(currentId)) {
+                MaidTrickArts.tryBackstep(maid, target, context);
+            }
+            return;
+        }
+        faceTarget(maid, target);
+        if ((maid.onGround() && sinceStep >= 4) || sinceStep >= 10) {
+            advanceStep(context, gameTime, 1);
+        }
     }
 
     private void handleZanshinStep(
@@ -575,10 +642,23 @@ public class MaidBladeCombatBehavior extends Behavior<EntityMaid> {
         // Weighted post-finisher decision (Plan 5.6)
         boolean bigFinisher = route.endsWithBigFinisher() || BladeMoves.isBigFinisher(currentId);
         double jcWeight = (abilities.judgementCut() && JustSlashArtManager.getJustCooldown(maid) <= 0) ? 1.0 : 0.0;
-        double launchWeight = (abilities.airCombo() && maid.onGround() && !abilities.riding() && !abilities.sitting() && distance <= reach * 1.25) ? 0.65 : 0.0;
-        double reengageWeight = 0.85;
+        double backstepWeight = (abilities.canMoveFreely()
+            && maid.onGround()
+            && TruePowerOfMaidCommonConfig.FOOTWORK_BACKSTEP.get()
+            && !BladeMoves.JUDGEMENT_CUT.equals(currentId)
+            && (abilities.rapidSlash() || abilities.judgementCut())) ? 0.85 : 0.0;
+        double flankWeight = (abilities.canUseTrick()
+            && TruePowerOfMaidCommonConfig.FOOTWORK_FLANK.get()
+            && context.getFlankTrickCooldown() <= 0) ? 0.90 : 0.0;
+        double launchWeight = (abilities.airCombo()
+            && maid.onGround()
+            && !abilities.riding()
+            && !abilities.sitting()
+            && distance <= reach * 1.25) ? 0.65 : 0.0;
+        double orbitWeight = (abilities.canMoveFreely() && TruePowerOfMaidCommonConfig.FOOTWORK_ORBIT.get()) ? 0.95 : 0.0;
+        double reengageWeight = 0.60;
 
-        double nonZanshinTotal = jcWeight + launchWeight + reengageWeight;
+        double nonZanshinTotal = jcWeight + backstepWeight + flankWeight + launchWeight + orbitWeight + reengageWeight;
         double configuredZanshin = TruePowerOfMaidCommonConfig.ZANSHIN_CHANCE.get();
         double zanshinWeight;
         if (bigFinisher && configuredZanshin > 0.0) {
@@ -586,7 +666,7 @@ public class MaidBladeCombatBehavior extends Behavior<EntityMaid> {
             double clamped = Math.min(0.85, configuredZanshin);
             zanshinWeight = (clamped / (1.0 - clamped)) * Math.max(nonZanshinTotal, 1.0);
         } else {
-            zanshinWeight = 0.25 * nonZanshinTotal;
+            zanshinWeight = 0.20 * nonZanshinTotal;
         }
 
         double total = nonZanshinTotal + zanshinWeight;
@@ -616,6 +696,20 @@ public class MaidBladeCombatBehavior extends Behavior<EntityMaid> {
         }
         roll -= zanshinWeight;
 
+        if (roll < backstepWeight) {
+            context.setPendingDashAfterBackstep(abilities.rapidSlash());
+            context.setBackstepUntilTick(gameTime);
+            context.setIntent(CombatIntent.BACKSTEP);
+            return;
+        }
+        roll -= backstepWeight;
+
+        if (roll < flankWeight) {
+            context.setIntent(CombatIntent.FLANK);
+            return;
+        }
+        roll -= flankWeight;
+
         if (roll < launchWeight) {
             RouteLibrary.byId("L-U").ifPresent(launcher -> {
                 context.setActiveRouteId(launcher.id());
@@ -625,6 +719,15 @@ public class MaidBladeCombatBehavior extends Behavior<EntityMaid> {
                 context.setIntent(CombatIntent.PRESSURE);
             });
             context.setNextInputTick(gameTime + 1 + rng.nextInt(2));
+            return;
+        }
+        roll -= launchWeight;
+
+        if (roll < orbitWeight) {
+            int orbitDuration = 12 + rng.nextInt(18);
+            context.setOrbitUntilTick(gameTime + orbitDuration);
+            context.setNextStrafeFlipTick(gameTime + 8 + rng.nextInt(10));
+            context.setIntent(CombatIntent.ORBIT);
             return;
         }
 
