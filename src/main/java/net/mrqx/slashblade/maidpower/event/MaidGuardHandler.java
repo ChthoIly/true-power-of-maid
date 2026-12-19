@@ -19,6 +19,7 @@ import net.minecraftforge.fml.common.Mod;
 import net.mrqx.sbr_core.utils.MrqxSlayerStyleArts;
 import net.mrqx.sbr_core.utils.SlashBladeAttackUtils;
 import net.mrqx.sbr_core.utils.SlashBladeMovementUtils;
+import net.mrqx.slashblade.maidpower.entity.ISlashBladeMaid;
 import net.mrqx.slashblade.maidpower.entity.ai.MaidMirageBladeBehavior;
 import net.mrqx.slashblade.maidpower.entity.ai.MaidSlashBladeMove;
 import net.mrqx.slashblade.maidpower.item.SlashBladeMaidBauble;
@@ -135,6 +136,9 @@ public class MaidGuardHandler {
         data.putInt(SlashBladeAttackUtils.SUPER_JUDGEMENT_CUT_COUNTER_KEY, 0);
         
         data.putInt(MaidSlashBladeMove.TRICK_COOL_DOWN, 0);
+        if (maid instanceof ISlashBladeMaid slashBladeMaid) {
+            slashBladeMaid.getCombatContext().resetTrickCooldowns();
+        }
         
         data.putInt(GUARD_DAMAGE, 0);
         data.putInt(GUARD_DAMAGE_COUNTER, 0);

@@ -57,9 +57,13 @@ public class TaskSlashBlade implements IAttackTask {
         }
     }
     
+    /**
+     * Computes the effective SlashBlade target/leash radius in blocks.
+     * Preserves the existing {@code (reach * 2)^2} numeric scale (tripled with MirageBlade or JudgementCut).
+     */
     public static double getRadius(EntityMaid maid) {
-        double radius = TargetSelector.getResolvedReach(maid) * 2;
-        radius *= radius;
+        double baseReachDiameter = TargetSelector.getResolvedReach(maid) * 2;
+        double radius = baseReachDiameter * baseReachDiameter;
         if (SlashBladeMaidBauble.MirageBlade.checkBauble(maid) || SlashBladeMaidBauble.JudgementCut.checkBauble(maid)) {
             radius *= 3;
         }

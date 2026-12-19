@@ -35,6 +35,7 @@ import net.minecraftforge.fml.common.Mod;
 import net.mrqx.sbr_core.utils.SlashBladeAttackUtils;
 import net.mrqx.sbr_core.utils.SlashBladeMovementUtils;
 import net.mrqx.slashblade.maidpower.entity.EntityUnlimitedBladeWorks;
+import net.mrqx.slashblade.maidpower.entity.ISlashBladeMaid;
 import net.mrqx.slashblade.maidpower.entity.ai.MaidMirageBladeBehavior;
 import net.mrqx.slashblade.maidpower.entity.ai.MaidSlashBladeMove;
 import net.mrqx.slashblade.maidpower.item.SlashBladeMaidBauble;
@@ -322,6 +323,9 @@ public class MaidTickHandler {
         
         data.putInt(MaidSlashBladeMove.TRICK_COOL_DOWN,
             Math.max(0, data.getInt(MaidSlashBladeMove.TRICK_COOL_DOWN) - power));
+        if (maid instanceof ISlashBladeMaid slashBladeMaid) {
+            slashBladeMaid.getCombatContext().tickTrickCooldowns(power);
+        }
         data.putInt(MaidGuardHandler.GUARD_DAMAGE_COUNTER,
             Math.max(0, data.getInt(MaidGuardHandler.GUARD_DAMAGE_COUNTER) - power));
         data.putInt(MaidGuardHandler.GUARD_ESCAPE_COUNTER,

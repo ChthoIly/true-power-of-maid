@@ -26,7 +26,11 @@ import java.util.Optional;
 import java.util.function.Function;
 
 public class MaidSlashBladeMove {
-    public static final String TRICK_COOL_DOWN = "truePowerOfMaid.trickCooldown";
+    /**
+     * Aliases {@link SlashBladeMovementUtils#TRICK_COOL_DOWN} so cooldown writes/decrements match
+     * {@link SlashBladeMovementUtils#canTrick(LivingEntity, boolean)}.
+     */
+    public static final String TRICK_COOL_DOWN = SlashBladeMovementUtils.TRICK_COOL_DOWN;
     
     public static BehaviorControl<Mob> create(Function<LivingEntity, Float> speedModifier) {
         return BehaviorBuilder.create(instance ->
@@ -76,7 +80,7 @@ public class MaidSlashBladeMove {
             
             boolean targetVisible = visibleEntitiesOpt.map(entities -> entities.contains(target)).orElse(false);
             
-            if (targetVisible && distance > reach * reach && canAirTrick) {
+            if (targetVisible && isBeyondAirTrickWalkCutoff(distance, reach) && canAirTrick) {
                 walkTargetAccessor.erase();
             } else {
                 lookTargetAccessor.set(new EntityTracker(target, true));
@@ -102,5 +106,12 @@ public class MaidSlashBladeMove {
             return true;
         }
         return false;
+    }
+
+    /**
+     * Preserves classic walk-cancel threshold (~reach^2 blocks) when air trick is available to close long gaps.
+     */
+    private static boolean isBeyondAirTrickWalkCutoff(float distance, double reach) {
+        return distance > reach * reach;
     }
 }
