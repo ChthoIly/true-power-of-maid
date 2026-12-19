@@ -10,6 +10,7 @@ import net.mrqx.slashblade.maidpower.event.ChargeActionHandler;
 import net.mrqx.truepower.registry.TruePowerComboStateRegistry;
 
 import javax.annotation.Nullable;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -100,7 +101,81 @@ public final class BladeMoves {
         JUDGEMENT_CUT_SLASH_JUST, JUDGEMENT_CUT_SLASH_JUST2
     );
 
+    private static final Map<String, ResourceLocation> BY_KEY = buildKeyMap();
+
     private BladeMoves() {
+    }
+
+    private static Map<String, ResourceLocation> buildKeyMap() {
+        Map<String, ResourceLocation> map = new HashMap<>(48);
+        put(map, NONE);
+        put(map, STANDBY);
+        put(map, COMBO_A1);
+        put(map, COMBO_A1_END);
+        put(map, COMBO_A2);
+        put(map, COMBO_A2_END);
+        put(map, COMBO_C);
+        put(map, COMBO_C_END);
+        put(map, COMBO_A3);
+        put(map, COMBO_A3_END);
+        put(map, COMBO_A4);
+        put(map, COMBO_A4_END);
+        put(map, COMBO_A4_EX);
+        put(map, COMBO_A4_EX_END);
+        put(map, COMBO_A5);
+        put(map, COMBO_A5_END);
+        put(map, COMBO_B1);
+        put(map, COMBO_B1_END);
+        put(map, COMBO_B2);
+        put(map, COMBO_B3);
+        put(map, COMBO_B4);
+        put(map, COMBO_B5);
+        put(map, COMBO_B6);
+        put(map, COMBO_B7);
+        put(map, COMBO_B_END);
+        put(map, COMBO_B_END2);
+        put(map, AERIAL_RAVE_A1);
+        put(map, AERIAL_RAVE_A2);
+        put(map, AERIAL_RAVE_A2_END);
+        put(map, AERIAL_RAVE_A3);
+        put(map, AERIAL_RAVE_B3);
+        put(map, AERIAL_RAVE_B4);
+        put(map, UPPERSLASH);
+        put(map, UPPERSLASH_JUMP);
+        put(map, AERIAL_CLEAVE);
+        put(map, AERIAL_CLEAVE_LOOP);
+        put(map, AERIAL_CLEAVE_LANDING);
+        put(map, RAPID_SLASH);
+        put(map, RAPID_SLASH_QUICK);
+        put(map, RAPID_SLASH_END);
+        put(map, RISING_STAR);
+        put(map, JUDGEMENT_CUT);
+        put(map, JUDGEMENT_CUT_SLASH);
+        put(map, JUDGEMENT_CUT_SLASH_AIR);
+        put(map, JUDGEMENT_CUT_SLASH_JUST);
+        put(map, JUDGEMENT_CUT_SLASH_JUST2);
+        put(map, JUDGEMENT_CUT_SHEATH);
+        put(map, JUDGEMENT_CUT_SHEATH_AIR);
+        put(map, JUDGEMENT_CUT_SHEATH_JUST);
+        put(map, VOID_SLASH);
+        put(map, VOID_SLASH_SHEATH);
+        return Map.copyOf(map);
+    }
+
+    private static void put(Map<String, ResourceLocation> map, ResourceLocation id) {
+        map.put(id.getPath(), id);
+    }
+
+    @Nullable
+    public static ResourceLocation byKey(@Nullable String key) {
+        if (key == null || key.isEmpty()) {
+            return null;
+        }
+        ResourceLocation known = BY_KEY.get(key);
+        if (known != null) {
+            return known;
+        }
+        return key.contains(":") ? ResourceLocation.tryParse(key) : SlashBlade.prefix(key);
     }
 
     @Nullable

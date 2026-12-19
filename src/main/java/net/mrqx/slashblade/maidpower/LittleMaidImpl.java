@@ -2,6 +2,7 @@ package net.mrqx.slashblade.maidpower;
 
 import com.github.tartaricacid.touhoulittlemaid.api.ILittleMaid;
 import com.github.tartaricacid.touhoulittlemaid.api.LittleMaidExtension;
+import com.github.tartaricacid.touhoulittlemaid.client.animation.HardcodedAnimationManger;
 import com.github.tartaricacid.touhoulittlemaid.client.renderer.entity.EntityMaidRenderer;
 import com.github.tartaricacid.touhoulittlemaid.client.renderer.entity.GeckoEntityMaidRenderer;
 import com.github.tartaricacid.touhoulittlemaid.entity.task.TaskManager;
@@ -11,6 +12,7 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.world.entity.Mob;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
+import net.mrqx.slashblade.maidpower.client.animation.MaidBladeBodyAnimation;
 import net.mrqx.slashblade.maidpower.client.renderer.GeoLayerMaidBladeRenderer;
 import net.mrqx.slashblade.maidpower.client.renderer.LayerMaidBladeRenderer;
 import net.mrqx.slashblade.maidpower.init.MaidPowerItems;
@@ -73,5 +75,11 @@ public class LittleMaidImpl implements ILittleMaid {
     @OnlyIn(Dist.CLIENT)
     public void addAdditionMaidLayer(EntityMaidRenderer renderer, EntityRendererProvider.Context context) {
         renderer.addLayer(new LayerMaidBladeRenderer<>(renderer));
+    }
+
+    @Override
+    @OnlyIn(Dist.CLIENT)
+    public void addHardcodeAnimation(HardcodedAnimationManger manager) {
+        manager.addMaidAnimation(new MaidBladeBodyAnimation());
     }
 }

@@ -30,6 +30,7 @@ import net.mrqx.slashblade.maidpower.TruePowerOfMaid;
 import net.mrqx.slashblade.maidpower.entity.ai.MaidMirageBladeBehavior;
 import net.mrqx.slashblade.maidpower.entity.ai.MaidSlashBladeAttack;
 import net.mrqx.slashblade.maidpower.entity.ai.MaidSlashBladeMove;
+import net.mrqx.slashblade.maidpower.entity.ai.combat.MaidBladeCombatBehavior;
 import net.mrqx.slashblade.maidpower.item.SlashBladeMaidBauble;
 import org.jetbrains.annotations.Nullable;
 
@@ -97,12 +98,14 @@ public class TaskSlashBlade implements IAttackTask {
         BehaviorControl<EntityMaid> findTargetTask = StopAttackingIfTargetInvalid.create((target) -> !SlashBladeAttackUtils.isHoldingSlashBlade(maid) || farAway(target, maid));
         BehaviorControl<Mob> moveToTargetTask = MaidSlashBladeMove.create(0.6F);
         BehaviorControl<Mob> attackTargetTask = MaidSlashBladeAttack.create();
+        BehaviorControl<EntityMaid> showcaseCombatTask = new MaidBladeCombatBehavior();
         BehaviorControl<EntityMaid> mirageBladeTask = new MaidMirageBladeBehavior();
         return Lists.newArrayList(
             Pair.of(5, supplementedTask),
             Pair.of(5, findTargetTask),
             Pair.of(5, moveToTargetTask),
             Pair.of(5, attackTargetTask),
+            Pair.of(5, showcaseCombatTask),
             Pair.of(5, mirageBladeTask)
         );
     }
@@ -112,11 +115,13 @@ public class TaskSlashBlade implements IAttackTask {
         BehaviorControl<EntityMaid> supplementedTask = StartAttacking.create(SlashBladeAttackUtils::isHoldingSlashBlade, IRangedAttackTask::findFirstValidAttackTarget);
         BehaviorControl<EntityMaid> findTargetTask = StopAttackingIfTargetInvalid.create((target) -> !SlashBladeAttackUtils.isHoldingSlashBlade(maid) || farAway(target, maid));
         BehaviorControl<Mob> attackTargetTask = MaidSlashBladeAttack.create();
+        BehaviorControl<EntityMaid> showcaseCombatTask = new MaidBladeCombatBehavior();
         BehaviorControl<EntityMaid> mirageBladeTask = new MaidMirageBladeBehavior();
         return Lists.newArrayList(
             Pair.of(5, supplementedTask),
             Pair.of(5, findTargetTask),
             Pair.of(5, attackTargetTask),
+            Pair.of(5, showcaseCombatTask),
             Pair.of(5, mirageBladeTask)
         );
     }
