@@ -11,6 +11,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.mrqx.slashblade.maidpower.config.TruePowerOfMaidCommonConfig;
 import net.mrqx.slashblade.maidpower.item.SlashBladeMaidBauble;
 import net.mrqx.truepower.util.JustSlashArtManager;
 
@@ -40,7 +41,8 @@ public class ChargeActionHandler {
             if (event.getType() == SlashArts.ArtsType.Jackpot) {
                 AdvancementHelper.grantedIf(Enchantments.SOUL_SPEED, maid);
             }
-        } else if (SlashBladeMaidBauble.UnlimitedBladeWorks.checkBauble(maid)) {
+        } else if (SlashBladeMaidBauble.UnlimitedBladeWorks.checkBauble(maid)
+            || TruePowerOfMaidCommonConfig.ALLOW_BLADE_SLASH_ARTS.get()) {
             JustSlashArtManager.setJustCooldown(maid, 240);
             if (event.getType() == SlashArts.ArtsType.Jackpot) {
                 AdvancementHelper.grantedIf(Enchantments.SOUL_SPEED, maid);

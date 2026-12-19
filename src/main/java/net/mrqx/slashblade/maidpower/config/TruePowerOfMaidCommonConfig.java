@@ -101,7 +101,17 @@ public class TruePowerOfMaidCommonConfig {
                     List.of("A-B", 1.2),
                     List.of("A-C", 0.9),
                     List.of("D-R", 1.0),
-                    List.of("D-RR", 1.1)
+                    List.of("D-RR", 1.1),
+                    List.of("R-JC", 1.0),
+                    List.of("V-S", 1.3),
+                    List.of("SP-IAI", 0.85),
+                    List.of("SP-SKY_DANCE", 0.95),
+                    List.of("SP-FLURRY_CUT", 0.95),
+                    List.of("SP-BACKSTAB", 0.9),
+                    List.of("SP-SWORD_ARRAY", 0.95),
+                    List.of("SP-JC_CHAIN", 1.05),
+                    List.of("SP-VOID_DOMAIN", 1.4),
+                    List.of("SP-AIR_CHASE", 1.2)
                 ),
                 it -> it instanceof List<?> list && list.size() == 2
                     && list.get(0) instanceof String

@@ -274,19 +274,16 @@ public class MaidBladeCombatBehavior extends Behavior<EntityMaid> {
         switch (step.inputType()) {
             case FORCE_START -> handleForceStart(maid, slashBladeMaid, state, target, context, step, stepIdx, currentId, gameTime, rng);
             case WAIT_FOR_STATE -> handleWaitForState(context, step, currentId, elapsedTicks, sinceStep, gameTime, rng);
-            case PROGRESS -> handleProgress(maid, slashBladeMaid, state, target, context, step, currentId, gameTime, rng);
+            case PROGRESS -> handleProgress(maid, slashBladeMaid, state, target, abilities, context, step, currentId, gameTime, rng);
             case HIT_CONFIRM_START -> handleHitConfirmStart(maid, state, target, context, step, currentId, elapsedTicks, distance, reach, gameTime, rng);
             case SLASH_ART -> handleSlashArtStep(maid, state, target, abilities, context, step, currentId, gameTime, rng);
-            case VOID_SLASH -> handleVoidSlashStep(maid, state, target, abilities, context, currentId, gameTime, rng);
+            case VOID_SLASH -> handleVoidSlashStep(maid, state, target, abilities, context, currentId, sinceStep, gameTime, rng);
             case ZANSHIN -> handleZanshinStep(maid, target, context, step, currentId, sinceStep, gameTime);
             case TRICK_FLANK -> handleTrickFlankStep(maid, target, context, currentId, gameTime, rng);
             case TRICK_APPROACH -> handleTrickApproachStep(maid, target, context, currentId, gameTime);
             case TRICK_DOWN -> handleTrickDownStep(maid, context, gameTime);
             case BACKSTEP -> handleBackstepStep(maid, target, context, currentId, sinceStep, gameTime);
-            case MIRAGE_ART -> {
-                // Extended in M3 (MaidMirageBladeBehavior)
-                advanceStep(context, gameTime, 0);
-            }
+            case MIRAGE_ART -> handleMirageArtStep(maid, target, context, step, gameTime);
         }
     }
 
@@ -360,6 +357,7 @@ public class MaidBladeCombatBehavior extends Behavior<EntityMaid> {
         ISlashBladeMaid slashBladeMaid,
         ISlashBladeState state,
         LivingEntity target,
+        MaidBladeAbilities abilities,
         MaidBladeCombatContext context,
         RouteStep step,
         ResourceLocation currentId,
@@ -367,6 +365,10 @@ public class MaidBladeCombatBehavior extends Behavior<EntityMaid> {
         Random rng
     ) {
         ResourceLocation expected = BladeMoves.byKey(step.targetMoveKey());
+        if (BladeMoves.RAPID_SLASH_QUICK.equals(expected) && !abilities.powered()) {
+            advanceStep(context, gameTime, 4);
+            return;
+        }
         if (expected != null && isExpectedMoveSatisfied(expected, currentId)) {
             advanceStep(context, gameTime, rng.nextInt(2));
             return;
@@ -390,6 +392,11 @@ public class MaidBladeCombatBehavior extends Behavior<EntityMaid> {
         }
         if (BladeMoves.NONE.equals(nextLoc)) {
             context.clearActiveRoute();
+            return;
+        }
+        // Optional powered follow-up step (e.g. SP-IAI rapid_slash_quick): skip cleanly when unpowered
+        if (BladeMoves.RAPID_SLASH_QUICK.equals(expected) && !BladeMoves.RAPID_SLASH_QUICK.equals(nextLoc)) {
+            advanceStep(context, gameTime, 1);
             return;
         }
         if (!slashBladeMaid.canProgressCombo(target, currentId, nextLoc)) {
@@ -484,24 +491,32 @@ public class MaidBladeCombatBehavior extends Behavior<EntityMaid> {
         MaidBladeAbilities abilities,
         MaidBladeCombatContext context,
         ResourceLocation currentId,
+        long sinceStep,
         long gameTime,
         Random rng
     ) {
-        if (!BladeMoves.isLegalCancelPoint(maid, currentId)) {
-            return;
-        }
-        CompoundTag data = maid.getPersistentData();
-        if (!abilities.voidSlash() || !maid.onGround() || data.getInt(SlashBladeAttackUtils.VOID_SLASH_COUNTER_KEY) > 0) {
-            advanceStep(context, gameTime, 1);
+        if (sinceStep == 0) {
+            if (!BladeMoves.isLegalCancelPoint(maid, currentId)) {
+                return;
+            }
+            CompoundTag data = maid.getPersistentData();
+            if (!abilities.voidSlash() || !maid.onGround() || data.getInt(SlashBladeAttackUtils.VOID_SLASH_COUNTER_KEY) > 0) {
+                advanceStep(context, gameTime, 1);
+                return;
+            }
+            faceTarget(maid, target);
+            if (abilities.isPowerful() && maid.distanceTo(target) > TargetSelector.getResolvedReach(maid)) {
+                MaidTrickArts.trySafeTrickNearTarget(maid, target, context, true);
+            }
+            SlashBladeAttackUtils.voidSlash(maid, state, target, false);
+            data.putInt(SlashBladeAttackUtils.VOID_SLASH_COUNTER_KEY, 1000);
             return;
         }
         faceTarget(maid, target);
-        if (abilities.isPowerful() && maid.distanceTo(target) > TargetSelector.getResolvedReach(maid)) {
-            MaidTrickArts.trySafeTrickNearTarget(maid, target, context, true);
+        // Wait for Void Slash pull/stun to finish before firing AoE follow-up (e.g. Heavy Rain)
+        if ((sinceStep >= 18 && BladeMoves.isEndOrSheathState(currentId)) || sinceStep >= 45) {
+            advanceStep(context, gameTime, 2 + rng.nextInt(2));
         }
-        SlashBladeAttackUtils.voidSlash(maid, state, target, false);
-        data.putInt(SlashBladeAttackUtils.VOID_SLASH_COUNTER_KEY, 1000);
-        advanceStep(context, gameTime, 4 + rng.nextInt(2));
     }
 
     private void handleTrickFlankStep(
@@ -580,6 +595,17 @@ public class MaidBladeCombatBehavior extends Behavior<EntityMaid> {
         }
     }
 
+    private void handleMirageArtStep(
+        EntityMaid maid,
+        LivingEntity target,
+        MaidBladeCombatContext context,
+        RouteStep step,
+        long gameTime
+    ) {
+        MaidMirageBladeBehavior.tryCast(maid, target, step.mirageArt());
+        advanceStep(context, gameTime, 1);
+    }
+
     private void tickJudgementCutChain(
         EntityMaid maid,
         ISlashBladeState state,
@@ -595,7 +621,7 @@ public class MaidBladeCombatBehavior extends Behavior<EntityMaid> {
             return;
         }
         // Wait while TrickDodge's 2-tick position settle counter is active
-        if (maid.getPersistentData().getInt(MrqxSlayerStyleArts.AVOID_COUNTER_KEY) > 0) {
+        if (MaidTrickArts.isAvoidSettleActive(maid)) {
             faceTarget(maid, target);
             return;
         }
@@ -604,6 +630,14 @@ public class MaidBladeCombatBehavior extends Behavior<EntityMaid> {
         }
         if (gameTime < context.getNextInputTick()) {
             return;
+        }
+        // Reposition to another side of the target between chained Just Judgement Cuts (Plan 7.2)
+        if (context.isJcRepositionPending()) {
+            context.setJcRepositionPending(false);
+            if (MaidTrickArts.tryFlankSideForJc(maid, target, context, context.nextJcRepositionSide())) {
+                context.setNextInputTick(gameTime + 3);
+                return;
+            }
         }
         faceTarget(maid, target);
         if (SlashBladeAttackUtils.doSlashArts(maid, state, target, true)) {
