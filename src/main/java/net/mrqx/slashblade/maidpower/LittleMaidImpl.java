@@ -5,19 +5,30 @@ import com.github.tartaricacid.touhoulittlemaid.api.LittleMaidExtension;
 import com.github.tartaricacid.touhoulittlemaid.client.animation.HardcodedAnimationManger;
 import com.github.tartaricacid.touhoulittlemaid.client.renderer.entity.EntityMaidRenderer;
 import com.github.tartaricacid.touhoulittlemaid.client.renderer.entity.GeckoEntityMaidRenderer;
+import com.github.tartaricacid.touhoulittlemaid.debug.target.DebugTarget;
+import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.github.tartaricacid.touhoulittlemaid.entity.task.TaskManager;
 import com.github.tartaricacid.touhoulittlemaid.geckolib3.geo.GeoLayerRenderer;
 import com.github.tartaricacid.touhoulittlemaid.item.bauble.BaubleManager;
+import mods.flammpfeil.slashblade.item.ItemSlashBlade;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Mob;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import net.mrqx.slashblade.maidpower.client.animation.MaidBladeBodyAnimation;
 import net.mrqx.slashblade.maidpower.client.renderer.GeoLayerMaidBladeRenderer;
 import net.mrqx.slashblade.maidpower.client.renderer.LayerMaidBladeRenderer;
+import net.mrqx.slashblade.maidpower.entity.ISlashBladeMaid;
+import net.mrqx.slashblade.maidpower.entity.ai.combat.MaidBladeCombatContext;
 import net.mrqx.slashblade.maidpower.init.MaidPowerItems;
 import net.mrqx.slashblade.maidpower.item.SlashBladeMaidBauble;
 import net.mrqx.slashblade.maidpower.task.TaskSlashBlade;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.function.Function;
 
 @SuppressWarnings("unused")
 @LittleMaidExtension
@@ -81,5 +92,29 @@ public class LittleMaidImpl implements ILittleMaid {
     @OnlyIn(Dist.CLIENT)
     public void addHardcodeAnimation(HardcodedAnimationManger manager) {
         manager.addMaidAnimation(new MaidBladeBodyAnimation());
+    }
+
+    @Override
+    public Collection<? extends Function<EntityMaid, List<DebugTarget>>> getMaidDebugTargets() {
+        return List.of(maid -> {
+            if (!maid.getTask().getUid().equals(TaskSlashBlade.UID) || !(maid instanceof ISlashBladeMaid slashBladeMaid)) {
+                return List.of();
+            }
+            MaidBladeCombatContext context = slashBladeMaid.getCombatContext();
+            long now = maid.level().getGameTime();
+            List<DebugTarget> targets = new ArrayList<>(2);
+            BlockPos moveTarget = context.getDebugMoveTarget(now);
+            if (moveTarget != null) {
+                String label = context.getDebugMoveLabel() != null ? context.getDebugMoveLabel() : context.getIntent().name();
+                targets.add(new DebugTarget(moveTarget, 0x8000E5FF, label, 15));
+            }
+            String route = context.getActiveRouteId() != null ? context.getActiveRouteId() + "#" + context.getStepIndex() : "-";
+            String moveState = maid.getMainHandItem().getCapability(ItemSlashBlade.BLADESTATE)
+                .map(s -> s.resolvCurrentComboState(maid).getPath())
+                .orElse("none");
+            String statusText = context.getIntent().name() + " | " + route + " | " + moveState;
+            targets.add(new DebugTarget(maid.blockPosition().above(2), 0x80FFE066, statusText, 10));
+            return targets;
+        });
     }
 }
