@@ -29,6 +29,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
 import net.mrqx.slashblade.maidpower.TruePowerOfMaid;
+import net.mrqx.slashblade.maidpower.client.animation.MaidBladeBodyAnimation;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 
@@ -226,11 +227,13 @@ public class GeoLayerMaidBladeRenderer<T extends Mob, R extends IGeoEntityRender
         RenderUtils.prepMatrixForLocator(poseStack, model.leftHandBones());
         poseStack.translate(-0.35F, -0.8F, -0.5F);
         poseStack.mulPose(Axis.YP.rotationDegrees(15.0F));
-        float comboRot = state != null
-            ? UserPoseOverrider.getInterpolatedComboRotation(state, entity, partialTicks)
-            : UserPoseOverrider.getInterpolatedComboRotation(entity, partialTicks);
-        if (comboRot != 0.0F) {
-            poseStack.mulPose(Axis.YP.rotationDegrees(comboRot));
+        if (!MaidBladeBodyAnimation.consumeBodyRotated(entity.getId())) {
+            float comboRot = state != null
+                ? UserPoseOverrider.getInterpolatedComboRotation(state, entity, partialTicks)
+                : UserPoseOverrider.getInterpolatedComboRotation(entity, partialTicks);
+            if (comboRot != 0.0F) {
+                poseStack.mulPose(Axis.YP.rotationDegrees(comboRot));
+            }
         }
     }
 }

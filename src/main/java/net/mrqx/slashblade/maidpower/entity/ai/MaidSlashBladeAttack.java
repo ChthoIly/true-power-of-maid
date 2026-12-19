@@ -15,6 +15,7 @@ import net.minecraft.world.entity.ai.behavior.declarative.MemoryAccessor;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.NearestVisibleLivingEntities;
 import net.mrqx.sbr_core.utils.SlashBladeAttackUtils;
+import net.mrqx.slashblade.maidpower.config.TruePowerOfMaidCommonConfig;
 import net.mrqx.slashblade.maidpower.event.MaidGuardHandler;
 import net.mrqx.slashblade.maidpower.item.SlashBladeMaidBauble;
 
@@ -38,6 +39,9 @@ public class MaidSlashBladeAttack {
         Mob mob) {
         LivingEntity target = instance.get(attackTargetAccessor);
         if (!(mob instanceof EntityMaid maid)) {
+            return false;
+        }
+        if (TruePowerOfMaidCommonConfig.isShowcaseStyle()) {
             return false;
         }
         if (maid.level().getGameTime() % 4 != 0) {

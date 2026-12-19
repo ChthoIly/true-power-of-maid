@@ -20,6 +20,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
+import net.mrqx.slashblade.maidpower.client.animation.MaidBladeBodyAnimation;
 import org.jetbrains.annotations.NotNull;
 
 import javax.annotation.Nullable;
@@ -99,6 +100,8 @@ public class LayerMaidBladeRenderer<T extends Mob, M extends EntityModel<T>> ext
         }
         matrixStack.translate(-0.3F, -0.2F, -0.5F);
         matrixStack.mulPose(Axis.YP.rotationDegrees(15.0F));
-        super.setUserPose(matrixStack, entity, partialTicks, state, poseSpace);
+        if (!MaidBladeBodyAnimation.consumeBodyRotated(entity.getId())) {
+            super.setUserPose(matrixStack, entity, partialTicks, state, poseSpace);
+        }
     }
 }

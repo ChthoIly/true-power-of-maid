@@ -18,6 +18,7 @@ import net.minecraft.world.entity.ai.memory.WalkTarget;
 import net.mrqx.sbr_core.utils.MrqxSlayerStyleArts;
 import net.mrqx.sbr_core.utils.SlashBladeAttackUtils;
 import net.mrqx.sbr_core.utils.SlashBladeMovementUtils;
+import net.mrqx.slashblade.maidpower.config.TruePowerOfMaidCommonConfig;
 import net.mrqx.slashblade.maidpower.event.MaidGuardHandler;
 import net.mrqx.slashblade.maidpower.item.SlashBladeMaidBauble;
 import net.mrqx.slashblade.maidpower.util.MaidSlashBladeMovementUtils;
@@ -26,7 +27,11 @@ import java.util.Optional;
 import java.util.function.Function;
 
 public class MaidSlashBladeMove {
-    public static final String TRICK_COOL_DOWN = "truePowerOfMaid.trickCooldown";
+    /**
+     * Aliases {@link SlashBladeMovementUtils#TRICK_COOL_DOWN} so cooldown writes/decrements match
+     * {@link SlashBladeMovementUtils#canTrick(LivingEntity, boolean)}.
+     */
+    public static final String TRICK_COOL_DOWN = SlashBladeMovementUtils.TRICK_COOL_DOWN;
     
     public static BehaviorControl<Mob> create(Function<LivingEntity, Float> speedModifier) {
         return BehaviorBuilder.create(instance ->
@@ -58,6 +63,9 @@ public class MaidSlashBladeMove {
         Optional<NearestVisibleLivingEntities> visibleEntitiesOpt = instance.tryGet(visibleEntitiesAccessor);
         
         if (mob instanceof EntityMaid maid) {
+            if (TruePowerOfMaidCommonConfig.isShowcaseStyle()) {
+                return false;
+            }
             if (!SlashBladeAttackUtils.isHoldingSlashBlade(maid) || maid.isMaidInSittingPose()) {
                 return false;
             }
@@ -76,7 +84,7 @@ public class MaidSlashBladeMove {
             
             boolean targetVisible = visibleEntitiesOpt.map(entities -> entities.contains(target)).orElse(false);
             
-            if (targetVisible && distance > reach * reach && canAirTrick) {
+            if (targetVisible && isBeyondAirTrickWalkCutoff(distance, reach) && canAirTrick) {
                 walkTargetAccessor.erase();
             } else {
                 lookTargetAccessor.set(new EntityTracker(target, true));
@@ -102,5 +110,12 @@ public class MaidSlashBladeMove {
             return true;
         }
         return false;
+    }
+
+    /**
+     * Preserves classic walk-cancel threshold (~reach^2 blocks) when air trick is available to close long gaps.
+     */
+    private static boolean isBeyondAirTrickWalkCutoff(float distance, double reach) {
+        return distance > reach * reach;
     }
 }

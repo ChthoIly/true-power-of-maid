@@ -13,8 +13,10 @@ import mods.flammpfeil.slashblade.registry.ModAttributes;
 import mods.flammpfeil.slashblade.slasharts.JudgementCut;
 import mods.flammpfeil.slashblade.slasharts.SlashArts;
 import mods.flammpfeil.slashblade.util.TargetSelector;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -24,6 +26,7 @@ import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -34,9 +37,13 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.mrqx.sbr_core.utils.SlashBladeAttackUtils;
 import net.mrqx.sbr_core.utils.SlashBladeMovementUtils;
+import net.mrqx.slashblade.maidpower.config.TruePowerOfMaidCommonConfig;
 import net.mrqx.slashblade.maidpower.entity.EntityUnlimitedBladeWorks;
+import net.mrqx.slashblade.maidpower.entity.ISlashBladeMaid;
 import net.mrqx.slashblade.maidpower.entity.ai.MaidMirageBladeBehavior;
 import net.mrqx.slashblade.maidpower.entity.ai.MaidSlashBladeMove;
+import net.mrqx.slashblade.maidpower.entity.ai.combat.MaidBladeCombatContext;
+import net.mrqx.slashblade.maidpower.entity.ai.combat.MaidTrickArts;
 import net.mrqx.slashblade.maidpower.item.SlashBladeMaidBauble;
 import net.mrqx.slashblade.maidpower.task.TaskSlashBlade;
 import net.mrqx.slashblade.maidpower.util.MaidItemUtils;
@@ -98,7 +105,13 @@ public class MaidTickHandler {
         }
         
         if (canTrick && !canAirTrick) {
-            SlashBladeMovementUtils.trickDownCheck(maid);
+            if (TruePowerOfMaidCommonConfig.isShowcaseStyle() && maid instanceof ISlashBladeMaid slashBladeMaid) {
+                if (maid.fallDistance > 2.0F && MaidTrickArts.tryTrickDown(maid, slashBladeMaid.getCombatContext())) {
+                    maid.fallDistance = 0.0F;
+                }
+            } else {
+                SlashBladeMovementUtils.trickDownCheck(maid);
+            }
         }
         if (MaidGuardHandler.isGuarding(maid)) {
             if (data.getInt(MaidGuardHandler.GUARD_ESCAPE_COUNTER) <= 0) {
@@ -163,6 +176,53 @@ public class MaidTickHandler {
     }
     
     private static void handleSuperJudgementCut(EntityMaid maid, ISlashBladeState state, CompoundTag data) {
+        if (data.getInt(SlashBladeAttackUtils.SUPER_JUDGEMENT_CUT_COUNTER_KEY) > 0) {
+            if (maid instanceof ISlashBladeMaid slashBladeMaid) {
+                slashBladeMaid.getCombatContext().clearSuperJcWindup();
+            }
+            return;
+        }
+        if (TruePowerOfMaidCommonConfig.isShowcaseStyle() && maid instanceof ISlashBladeMaid slashBladeMaid) {
+            MaidBladeCombatContext context = slashBladeMaid.getCombatContext();
+            LivingEntity combatTarget = maid.getBrain().getMemory(MemoryModuleType.ATTACK_TARGET).orElse(maid.getTarget());
+            if (combatTarget == null || !combatTarget.isAlive()) {
+                context.clearSuperJcWindup();
+                return;
+            }
+            double scanRadius = Math.min(TaskSlashBlade.getRadius(maid), 24.0);
+            List<Entity> found = TargetSelector.getTargettableEntitiesWithinAABB(
+                maid.level(), maid, maid.getBoundingBox().inflate(scanRadius), scanRadius
+            );
+            int enemyCount = 0;
+            boolean hasHighHpTarget = combatTarget.getMaxHealth() >= 50.0F;
+            for (Entity entity : found) {
+                if (entity instanceof LivingEntity living && living.isAlive()) {
+                    enemyCount++;
+                    if (living.getMaxHealth() >= 50.0F) {
+                        hasHighHpTarget = true;
+                    }
+                }
+            }
+            int minEnemies = TruePowerOfMaidCommonConfig.SUPER_JUDGEMENT_CUT_MIN_ENEMIES.get();
+            if (enemyCount < minEnemies && !hasHighHpTarget) {
+                context.clearSuperJcWindup();
+                return;
+            }
+            long now = maid.level().getGameTime();
+            if (!context.isSuperJcWindupActive()) {
+                // Brief 0.5s telegraph (backstep if safe, or stationary zanshin) before unleashing Judgement Cut End
+                MaidTrickArts.tryBackstep(maid, combatTarget, context);
+                context.startSuperJcWindup(now + 10L);
+                if (maid.level() instanceof ServerLevel serverLevel) {
+                    serverLevel.sendParticles(ParticleTypes.END_ROD, maid.getX(), maid.getY() + 1.0, maid.getZ(), 16, 0.5, 0.5, 0.5, 0.05);
+                }
+                return;
+            }
+            if (now < context.getSuperJcWindupUntilTick()) {
+                return;
+            }
+            context.clearSuperJcWindup();
+        }
         if (data.getInt(SlashBladeAttackUtils.SUPER_JUDGEMENT_CUT_COUNTER_KEY) <= 0) {
             Map.Entry<Integer, ResourceLocation> currentLoc = state.resolvCurrentComboStateTicks(maid);
             ResourceLocation csLoc = state.getSlashArts().doArts(SlashArts.ArtsType.Super, maid);
@@ -322,6 +382,9 @@ public class MaidTickHandler {
         
         data.putInt(MaidSlashBladeMove.TRICK_COOL_DOWN,
             Math.max(0, data.getInt(MaidSlashBladeMove.TRICK_COOL_DOWN) - power));
+        if (maid instanceof ISlashBladeMaid slashBladeMaid) {
+            slashBladeMaid.getCombatContext().tickTrickCooldowns(power);
+        }
         data.putInt(MaidGuardHandler.GUARD_DAMAGE_COUNTER,
             Math.max(0, data.getInt(MaidGuardHandler.GUARD_DAMAGE_COUNTER) - power));
         data.putInt(MaidGuardHandler.GUARD_ESCAPE_COUNTER,

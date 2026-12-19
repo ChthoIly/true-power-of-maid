@@ -30,6 +30,8 @@ import net.mrqx.slashblade.maidpower.TruePowerOfMaid;
 import net.mrqx.slashblade.maidpower.entity.ai.MaidMirageBladeBehavior;
 import net.mrqx.slashblade.maidpower.entity.ai.MaidSlashBladeAttack;
 import net.mrqx.slashblade.maidpower.entity.ai.MaidSlashBladeMove;
+import net.mrqx.slashblade.maidpower.entity.ai.combat.MaidBladeCombatBehavior;
+import net.mrqx.slashblade.maidpower.entity.ai.combat.MaidBladeFootworkBehavior;
 import net.mrqx.slashblade.maidpower.item.SlashBladeMaidBauble;
 import org.jetbrains.annotations.Nullable;
 
@@ -57,9 +59,13 @@ public class TaskSlashBlade implements IAttackTask {
         }
     }
     
+    /**
+     * Computes the effective SlashBlade target/leash radius in blocks.
+     * Preserves the existing {@code (reach * 2)^2} numeric scale (tripled with MirageBlade or JudgementCut).
+     */
     public static double getRadius(EntityMaid maid) {
-        double radius = TargetSelector.getResolvedReach(maid) * 2;
-        radius *= radius;
+        double baseReachDiameter = TargetSelector.getResolvedReach(maid) * 2;
+        double radius = baseReachDiameter * baseReachDiameter;
         if (SlashBladeMaidBauble.MirageBlade.checkBauble(maid) || SlashBladeMaidBauble.JudgementCut.checkBauble(maid)) {
             radius *= 3;
         }
@@ -92,13 +98,17 @@ public class TaskSlashBlade implements IAttackTask {
         BehaviorControl<EntityMaid> supplementedTask = StartAttacking.create(SlashBladeAttackUtils::isHoldingSlashBlade, IRangedAttackTask::findFirstValidAttackTarget);
         BehaviorControl<EntityMaid> findTargetTask = StopAttackingIfTargetInvalid.create((target) -> !SlashBladeAttackUtils.isHoldingSlashBlade(maid) || farAway(target, maid));
         BehaviorControl<Mob> moveToTargetTask = MaidSlashBladeMove.create(0.6F);
+        BehaviorControl<EntityMaid> showcaseFootworkTask = new MaidBladeFootworkBehavior();
         BehaviorControl<Mob> attackTargetTask = MaidSlashBladeAttack.create();
+        BehaviorControl<EntityMaid> showcaseCombatTask = new MaidBladeCombatBehavior();
         BehaviorControl<EntityMaid> mirageBladeTask = new MaidMirageBladeBehavior();
         return Lists.newArrayList(
             Pair.of(5, supplementedTask),
             Pair.of(5, findTargetTask),
             Pair.of(5, moveToTargetTask),
+            Pair.of(5, showcaseFootworkTask),
             Pair.of(5, attackTargetTask),
+            Pair.of(5, showcaseCombatTask),
             Pair.of(5, mirageBladeTask)
         );
     }
@@ -108,11 +118,13 @@ public class TaskSlashBlade implements IAttackTask {
         BehaviorControl<EntityMaid> supplementedTask = StartAttacking.create(SlashBladeAttackUtils::isHoldingSlashBlade, IRangedAttackTask::findFirstValidAttackTarget);
         BehaviorControl<EntityMaid> findTargetTask = StopAttackingIfTargetInvalid.create((target) -> !SlashBladeAttackUtils.isHoldingSlashBlade(maid) || farAway(target, maid));
         BehaviorControl<Mob> attackTargetTask = MaidSlashBladeAttack.create();
+        BehaviorControl<EntityMaid> showcaseCombatTask = new MaidBladeCombatBehavior();
         BehaviorControl<EntityMaid> mirageBladeTask = new MaidMirageBladeBehavior();
         return Lists.newArrayList(
             Pair.of(5, supplementedTask),
             Pair.of(5, findTargetTask),
             Pair.of(5, attackTargetTask),
+            Pair.of(5, showcaseCombatTask),
             Pair.of(5, mirageBladeTask)
         );
     }

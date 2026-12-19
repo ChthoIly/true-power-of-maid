@@ -77,7 +77,8 @@ public class SlashBladeMaidBauble implements IMaidBauble {
         @SubscribeEvent
         public static void onMaidProgressComboEvent(MaidProgressComboEvent event) {
             if (checkBauble(event.getMaid())) {
-                if ((event.getNextCombo().equals(ComboStateRegistry.COMBO_A4.getId())
+                if (!TruePowerOfMaidCommonConfig.isShowcaseStyle()
+                    && (event.getNextCombo().equals(ComboStateRegistry.COMBO_A4.getId())
                     || event.getNextCombo().equals(ComboStateRegistry.COMBO_A4_EX.getId())
                     || event.getNextCombo().equals(ComboStateRegistry.AERIAL_RAVE_A3.getId())
                 )) {
@@ -100,7 +101,8 @@ public class SlashBladeMaidBauble implements IMaidBauble {
         @SubscribeEvent
         public static void onMaidProgressComboEvent(MaidProgressComboEvent event) {
             if (checkBauble(event.getMaid())) {
-                if (event.getNextCombo().equals(ComboStateRegistry.COMBO_A3.getId())) {
+                if (!TruePowerOfMaidCommonConfig.isShowcaseStyle()
+                    && event.getNextCombo().equals(ComboStateRegistry.COMBO_A3.getId())) {
                     event.setCanceled(true);
                 }
             } else {

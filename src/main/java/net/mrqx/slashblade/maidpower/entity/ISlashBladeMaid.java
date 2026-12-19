@@ -10,6 +10,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraftforge.common.MinecraftForge;
 import net.mrqx.sbr_core.animation.VanillaConvertedVmdAnimation;
 import net.mrqx.sbr_core.entity.ISlashBladeEntity;
+import net.mrqx.slashblade.maidpower.entity.ai.combat.MaidBladeCombatContext;
 import net.mrqx.slashblade.maidpower.event.api.MaidProgressComboEvent;
 import net.mrqx.slashblade.maidpower.item.SlashBladeMaidBauble;
 import org.jetbrains.annotations.Nullable;
@@ -17,6 +18,10 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Set;
 
 public interface ISlashBladeMaid extends ISlashBladeEntity {
+    default MaidBladeCombatContext getCombatContext() {
+        return new MaidBladeCombatContext();
+    }
+
     @Override
     default boolean useUpperSlashJump() {
         return this instanceof EntityMaid maid ? SlashBladeMaidBauble.AirCombo.checkBauble(maid) : ISlashBladeEntity.super.useUpperSlashJump();
